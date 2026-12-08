@@ -207,7 +207,8 @@ def _align_joins(source: Path, ranges: list[Range]) -> list[Range]:
     for i in range(len(result) - 1):
         start, end = result[i]
         enter = result[i + 1][0]
-        if end is None or abs(end - enter) < 0.5:  # file's end, or no jump
+        # A jump shorter than the search range would just be undone.
+        if end is None or abs(end - enter) < 1.5:
             continue
         new_end, match = align(source, end, enter)
         if not match or new_end <= start:

@@ -171,3 +171,22 @@ def test_align_puts_the_join_on_the_beat(tmp_path):
     assert abs(leave - 12.3) <= 0.7
     assert match > 0.8
     assert align(drums, 29.5, 1.6) == (29.5, 0.0)  # nothing left to compare
+
+
+@needs_ffmpeg
+def test_align_ignores_sound_without_a_beat(tmp_path):
+    drone = tmp_path / "drone.wav"
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-f", "lavfi",
+         "-i", "sine=frequency=440:duration=40", str(drone)],
+        check=True,
+    )
+    assert align(drone, 20.0, 5.0) == (20.0, 0.0)
+    assert align(drone, 25.55, 8.1) == (25.55, 0.0)
+
+
+@needs_ffmpeg
+def test_short_removed_gap_stays_removed(tmp_path):
+    source = _clip(tmp_path / "a.mp4", 12)  # unchanging sound: nothing snaps
+    out = cut(source, [(0.0, 3.0), (3.6, None)], tmp_path)
+    assert _probe(out)["duration"] == pytest.approx(11.4, abs=0.1)

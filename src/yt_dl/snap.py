@@ -75,12 +75,15 @@ def snap(path: str | Path, time: float, is_start: bool) -> float:
 
 _SHIFT = 0.7  # how far a join may move to land on the beat, seconds
 _COMPARE = 6.0  # how much of the following music is compared, seconds
+_MIN_HIT = 3.0  # weaker than this is not a drum hit or a new note
 
 
 def _onsets(path: Path, start: float, length: float) -> np.ndarray:
     """Where notes and drum hits begin, per frequency band, every 10 ms."""
     bands = _bands(_decode(path, start, length))
-    return np.maximum(np.diff(bands, axis=0), 0)
+    # The silence padded around the clip looks like a hit: drop those frames.
+    edge = _FRAME // 2 // _HOP + 1
+    return np.maximum(np.diff(bands[edge:-edge], axis=0), 0)
 
 
 def align(path: str | Path, leave: float, enter: float) -> tuple[float, float]:
@@ -97,6 +100,8 @@ def align(path: str | Path, leave: float, enter: float) -> tuple[float, float]:
     frame = _HOP / _SR
     size = min(len(there), len(here) - int(2 * _SHIFT / frame))
     if size < int(2.0 / frame):  # too close to the end of the file
+        return leave, 0.0
+    if there[:size].sum(1).max() < _MIN_HIT:  # a drone or silence: no beat
         return leave, 0.0
     target = there[:size] - there[:size].mean()
     best_score, best_match, best_time = 0.0, 0.0, leave
