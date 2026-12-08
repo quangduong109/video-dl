@@ -20,8 +20,8 @@ curl -fsSL https://deno.land/install.sh | sh
 ## Install
 
 ```bash
-git clone https://github.com/<your-username>/youtube-download.git
-cd youtube-download
+git clone https://github.com/quangduong109/video-dl.git
+cd video-dl
 pip install -e .
 ```
 
@@ -46,6 +46,16 @@ yt-dl --batch urls.txt
 # Batch download as MP3
 yt-dl --batch urls.txt --format mp3
 ```
+
+Files are saved as `Title [video-id].ext`. YouTube videos are merged into MP4
+at the best available quality (which may use the VP9 or AV1 codec).
+
+## Login popups and cookies
+
+Public videos need no login. On macOS, `--cookies-from-browser chrome` makes
+Keychain ask for your password to unlock "Chrome Safe Storage", so use it only
+for private or restricted videos. A `cookies.txt` file grants access to your
+account: keep it private.
 
 ## Facebook
 

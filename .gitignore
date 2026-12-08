@@ -1,4 +1,6 @@
 downloads/
+# Exported browser cookies are login credentials: never commit them.
+*cookies*.txt
 __pycache__/
 *.pyc
 *.egg-info/

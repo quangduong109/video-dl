@@ -16,14 +16,21 @@ def download_batch(
         return
 
     total = len(urls)
+    failed = []
     for i, url in enumerate(urls, 1):
         print(f"\n[{i}/{total}] {url}")
         try:
             download(url, output_dir, fmt, cookies, cookies_from_browser)
         except Exception as e:
             print(f"  Error: {e}")
+            failed.append(url)
 
-    print(f"\nBatch complete: {total} URLs processed.")
+    print(f"\nBatch complete: {total - len(failed)}/{total} URLs succeeded.")
+    if failed:
+        print("Failed:")
+        for url in failed:
+            print(f"  {url}")
+        raise SystemExit(1)
 
 
 def _read_urls(file_path: str) -> list[str]:

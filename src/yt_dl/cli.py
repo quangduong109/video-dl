@@ -1,5 +1,7 @@
 import argparse
 
+import yt_dlp
+
 from .batch import download_batch
 from .downloader import download
 
@@ -62,13 +64,17 @@ def main(argv: list[str] | None = None) -> None:
             args.cookies_from_browser,
         )
     else:
-        download(
-            args.url,
-            args.output,
-            args.format,
-            args.cookies,
-            args.cookies_from_browser,
-        )
+        try:
+            download(
+                args.url,
+                args.output,
+                args.format,
+                args.cookies,
+                args.cookies_from_browser,
+            )
+        except yt_dlp.utils.DownloadError:
+            # yt-dlp has already printed the error; skip the traceback.
+            raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

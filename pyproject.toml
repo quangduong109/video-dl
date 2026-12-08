@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "YouTube video/audio downloader CLI"
 requires-python = ">=3.10"
 dependencies = [
-    "yt-dlp>=2025.1",
+    "yt-dlp>=2026.7.4",
 ]
 
 [project.scripts]

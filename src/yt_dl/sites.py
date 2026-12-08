@@ -46,7 +46,7 @@ _FORMATS = {
         "mp3": "bestaudio/best",
     },
     "youtube": {
-        "video": "bestvideo*+bestaudio/best",
+        "video": "bestvideo*+bestaudio[ext=m4a]/bestvideo*+bestaudio/best",
         "mp3": "bestaudio/best",
     },
     "generic": {

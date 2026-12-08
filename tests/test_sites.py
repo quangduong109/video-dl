@@ -47,7 +47,7 @@ def test_format_for_facebook():
 
 
 def test_format_for_youtube_max_quality():
-    assert format_for("youtube", "video") == "bestvideo*+bestaudio/best"
+    assert format_for("youtube", "video") == "bestvideo*+bestaudio[ext=m4a]/bestvideo*+bestaudio/best"
     assert format_for("youtube", "mp3") == "bestaudio/best"
 
 

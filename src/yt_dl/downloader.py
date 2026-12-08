@@ -46,10 +46,12 @@ def build_ydl_opts(
     """Build the yt-dlp options dict (pure: no network, no side effects)."""
     site = detect_site(url)
     opts: dict = {
-        "outtmpl": str(output_path / "%(title)s.%(ext)s"),
+        "outtmpl": str(output_path / "%(title).150B [%(id).60B].%(ext)s"),
         "progress_hooks": [_progress_hook],
         "format": format_for(site, fmt),
     }
+    if site == "youtube" and fmt == "video":
+        opts["merge_output_format"] = "mp4"
     if fmt == "mp3":
         opts["postprocessors"] = [
             {
@@ -70,7 +72,7 @@ def _needs_cookies(exc: BaseException) -> bool:
     msg = str(exc).lower()
     return any(
         k in msg
-        for k in ("login", "private", "sign in", "authorize", "403", "not available")
+        for k in ("login", "private", "sign in", "authorize", "403", "video is not available")
     )
 
 
@@ -99,6 +101,8 @@ def download(
                 "\n  HD/private video needs cookies — "
                 "try --cookies-from-browser chrome"
             )
+        if "403" in str(e):
+            print("  HTTP 403 can also mean yt-dlp is outdated: pip install -U yt-dlp")
         raise
 
 

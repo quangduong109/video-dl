@@ -20,14 +20,14 @@ def test_build_ydl_opts_facebook_video_format():
         "https://www.facebook.com/watch?v=1", "video", Path("/tmp/out")
     )
     assert opts["format"] == "bestvideo*+bestaudio/best"
-    assert opts["outtmpl"] == str(Path("/tmp/out") / "%(title)s.%(ext)s")
+    assert opts["outtmpl"] == str(Path("/tmp/out") / "%(title).150B [%(id).60B].%(ext)s")
     assert "cookiefile" not in opts
     assert "cookiesfrombrowser" not in opts
 
 
 def test_build_ydl_opts_youtube_video_max_quality():
     opts = build_ydl_opts("https://youtu.be/abc", "video", Path("/tmp/out"))
-    assert opts["format"] == "bestvideo*+bestaudio/best"
+    assert opts["format"] == "bestvideo*+bestaudio[ext=m4a]/bestvideo*+bestaudio/best"
 
 
 def test_build_ydl_opts_mp3_adds_postprocessor():
