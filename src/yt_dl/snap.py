@@ -71,3 +71,45 @@ def snap(path: str | Path, time: float, is_start: bool) -> float:
             # Start a hair early so the attack of the beat is not clipped.
             return max(change, first + k * _HOP / _SR - 0.03)
     return change
+
+
+_SHIFT = 0.7  # how far a join may move to land on the beat, seconds
+_COMPARE = 6.0  # how much of the following music is compared, seconds
+
+
+def _onsets(path: Path, start: float, length: float) -> np.ndarray:
+    """Where notes and drum hits begin, per frequency band, every 10 ms."""
+    bands = _bands(_decode(path, start, length))
+    return np.maximum(np.diff(bands, axis=0), 0)
+
+
+def align(path: str | Path, leave: float, enter: float) -> tuple[float, float]:
+    """Adjust `leave` so that jumping from it to `enter` stays on the beat.
+
+    The music that would have followed `leave` should hit in the same places as
+    the music that follows `enter`. Returns (new leave time, match from 0 to 1);
+    a match of 0 means there was nothing to line up and `leave` is unchanged.
+    """
+    path = Path(path)
+    first = max(0.0, leave - _SHIFT)
+    here = _onsets(path, first, _COMPARE + 2 * _SHIFT)
+    there = _onsets(path, enter, _COMPARE)
+    frame = _HOP / _SR
+    size = min(len(there), len(here) - int(2 * _SHIFT / frame))
+    if size < int(2.0 / frame):  # too close to the end of the file
+        return leave, 0.0
+    target = there[:size] - there[:size].mean()
+    best_score, best_match, best_time = 0.0, 0.0, leave
+    for i in range(len(here) - size + 1):
+        time = first + i * frame
+        if abs(time - leave) > _SHIFT:
+            continue
+        part = here[i : i + size] - here[i : i + size].mean()
+        norm = float(np.linalg.norm(part) * np.linalg.norm(target))
+        match = float((part * target).sum()) / norm if norm > 1e-6 else 0.0
+        score = match - 0.03 * abs(time - leave)  # prefer the smaller move
+        if score > best_score:
+            best_score, best_match, best_time = score, match, time
+    if best_match < 0.1:
+        return leave, 0.0
+    return best_time, min(best_match, 1.0)

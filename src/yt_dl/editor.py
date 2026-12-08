@@ -5,7 +5,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from .snap import snap
+from .snap import align, snap
 
 FADE_IN, FADE_OUT = 0.15, 0.8
 JOIN_FADE = 0.02  # just enough to avoid a click where two parts meet
@@ -201,6 +201,23 @@ def _snap_range(source: Path, wanted: Range, duration: float) -> Range:
     return new_start, new_end
 
 
+def _align_joins(source: Path, ranges: list[Range]) -> list[Range]:
+    """Move the end of each part so the next part comes in on the beat."""
+    result = list(ranges)
+    for i in range(len(result) - 1):
+        start, end = result[i]
+        enter = result[i + 1][0]
+        if end is None or abs(end - enter) < 0.5:  # file's end, or no jump
+            continue
+        new_end, match = align(source, end, enter)
+        if not match or new_end <= start:
+            print(f"  Join {i + 1}: no clear beat to match, listen to this one.")
+            continue
+        print(f"  Join {i + 1}: {end:.2f}s -> {new_end:.2f}s, beat match {match:.0%}")
+        result[i] = (start, new_end)
+    return result
+
+
 def _fades(ranges: list[Range], duration: float) -> list[str]:
     """Soft start and ending for the whole video; joins between parts stay tight."""
     filters = []
@@ -235,6 +252,7 @@ def cut(
     smart = info["audio"] and not exact
     if smart:
         ranges = [_snap_range(source, r, info["duration"]) for r in ranges]
+        ranges = _align_joins(source, ranges)
     tag = "cut " + "+".join(
         f"{_label(s)}-{_label(e) if e is not None else 'end'}" for s, e in ranges
     )
