@@ -12,8 +12,8 @@ _CHUNK = 8 * 1024 * 1024
 SETUP_HELP = """Uploading needs a one-time setup (about 5 minutes):
   1. Open https://console.cloud.google.com/ and create a project.
   2. APIs & Services > Library > enable "YouTube Data API v3".
-  3. Google Auth Platform: set up the app (External), then under Audience
-     press "Publish app" (in Testing mode the login expires every 7 days).
+  3. Google Auth Platform: set up the app (External), then under Audience >
+     Test users add your own Google account. Leave the app in Testing.
   4. Clients > Create client > Desktop app > download the JSON.
   5. Save it as {path}"""
 

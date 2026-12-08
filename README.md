@@ -97,8 +97,10 @@ One-time setup:
 
 1. Create a project at <https://console.cloud.google.com/>.
 2. APIs & Services > Library > enable **YouTube Data API v3**.
-3. Google Auth Platform: set up the app (External), then under Audience press
-   **Publish app** (in Testing mode the login expires every 7 days).
+3. Google Auth Platform: set up the app (External), then under Audience >
+   **Test users** add your own Google account. Leave the app in **Testing**
+   (publishing it needs a homepage and a privacy policy). The login then expires
+   every 7 days, and the next upload simply asks you to sign in again.
 4. Clients > Create client > **Desktop app** > download the JSON.
 5. Save it as `~/.config/yt-dl/client_secret.json`.
 
