@@ -1,0 +1,71 @@
+"""Move a cut point to where the music actually changes."""
+
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+_SR, _FRAME, _HOP = 16000, 1024, 160
+_SEARCH = 2.0  # how far a cut point may move, seconds
+_SIDE = 4.0  # audio compared on each side of a candidate, seconds
+_MIN_SCORE = 1.0  # below this the sound is essentially unchanged
+_MIN_RATIO = 1.2  # a change must stand out from its surroundings
+_BEAT_REACH = 0.4  # how far after a change to look for the first beat
+
+
+def _decode(path: Path, start: float, length: float) -> np.ndarray:
+    raw = subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-ss", str(start), "-t", str(length),
+            "-i", str(path), "-map", "0:a:0", "-ac", "1", "-ar", str(_SR),
+            "-f", "f32le", "-",
+        ],
+        check=True, capture_output=True,
+    ).stdout
+    return np.frombuffer(raw, np.float32)
+
+
+def _bands(samples: np.ndarray) -> np.ndarray:
+    """Log energy in frequency bands, one row every 10 ms."""
+    padded = np.pad(samples, (_FRAME // 2, _FRAME // 2))
+    frames = np.lib.stride_tricks.sliding_window_view(padded, _FRAME)[::_HOP]
+    spec = np.abs(np.fft.rfft(frames * np.hanning(_FRAME), axis=1))
+    edges = np.unique(np.geomspace(3, _FRAME // 2, 33).astype(int))
+    return np.log1p(
+        np.stack([spec[:, a:b].sum(1) for a, b in zip(edges, edges[1:])], axis=1)
+    )
+
+
+def snap(path: str | Path, time: float, is_start: bool) -> float:
+    """Return the musical change near time, or time itself if there is none.
+
+    A start point is then moved onto the first beat after the change.
+    """
+    first = max(0.0, time - _SEARCH - _SIDE)
+    bands = _bands(_decode(Path(path), first, time + _SEARCH + _SIDE - first))
+    side = int(_SIDE * _SR / _HOP)
+    short = side // 4  # accept less context near the file's edges
+    times, scores = [], []
+    for i in range(short, len(bands) - short):
+        before = bands[max(0, i - side) : i].mean(0)
+        after = bands[i : i + side].mean(0)
+        times.append(first + i * _HOP / _SR)
+        scores.append(float(np.linalg.norm(before - after)))
+    near = [i for i, t in enumerate(times) if abs(t - time) <= _SEARCH]
+    if not near:
+        return time
+    best = max(near, key=scores.__getitem__)
+    if scores[best] < max(_MIN_SCORE, _MIN_RATIO * float(np.median(scores))):
+        return time
+    change = times[best]
+    if not is_start:
+        return change
+
+    flux = np.r_[0.0, np.maximum(np.diff(bands, axis=0), 0).sum(1)]
+    threshold = np.percentile(flux, 95)
+    frame = int(round((change - first) * _SR / _HOP))
+    for k in range(frame, min(frame + int(_BEAT_REACH * _SR / _HOP), len(flux) - 1)):
+        if flux[k] > threshold and flux[k] >= flux[k - 1] and flux[k] > flux[k + 1]:
+            # Start a hair early so the attack of the beat is not clipped.
+            return max(change, first + k * _HOP / _SR - 0.03)
+    return change

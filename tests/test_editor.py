@@ -5,6 +5,7 @@ import pytest
 
 from yt_dl import cli
 from yt_dl.editor import _probe, cut, join, parse_range, parse_time
+from yt_dl.snap import snap
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
 
@@ -107,3 +108,37 @@ def test_cli_cut_to_mp3(tmp_path):
     source = _clip(tmp_path / "a.mp4", 3)
     cli.main([str(source), "--cut", "1-", "--format", "mp3", "--output", str(tmp_path)])
     assert (tmp_path / "a (cut 0m01s-end).mp3").exists()
+
+
+def _two_part_song(path, change):
+    """A low tone, then a high beeping one from `change` seconds."""
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error",
+         "-f", "lavfi", "-i", f"sine=frequency=300:duration={change}",
+         "-f", "lavfi", "-i", f"sine=frequency=2000:beep_factor=3:duration={12 - change}",
+         "-filter_complex", "[0][1]concat=n=2:v=0:a=1", str(path)],
+        check=True,
+    )
+    return path
+
+
+@needs_ffmpeg
+def test_snap_moves_to_the_change_in_sound(tmp_path):
+    song = _two_part_song(tmp_path / "song.wav", 6.0)
+    assert snap(song, 5.0, is_start=True) == pytest.approx(6.0, abs=0.45)
+    assert snap(song, 7.0, is_start=False) == pytest.approx(6.0, abs=0.2)
+
+
+@needs_ffmpeg
+def test_snap_leaves_unchanging_sound_alone(tmp_path):
+    source = _clip(tmp_path / "a.mp4", 12)
+    assert snap(source, 5.0, is_start=True) == 5.0
+
+
+@needs_ffmpeg
+def test_cut_follows_music_unless_exact(tmp_path):
+    song = _two_part_song(tmp_path / "song.wav", 6.0)
+    smart = cut(song, [(5.0, None)], tmp_path)
+    exact = cut(song, [(5.0, None)], tmp_path, exact=True)
+    assert _probe(smart)["duration"] == pytest.approx(6, abs=0.6)
+    assert _probe(exact)["duration"] == pytest.approx(7, abs=0.2)

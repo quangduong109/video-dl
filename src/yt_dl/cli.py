@@ -81,6 +81,11 @@ def main(argv: list[str] | None = None) -> None:
         ),
     )
     parser.add_argument(
+        "--exact",
+        action="store_true",
+        help="Cut at exactly the given times (default: adjust to the music)",
+    )
+    parser.add_argument(
         "--join",
         nargs="+",
         metavar="FILE",
@@ -115,7 +120,9 @@ def main(argv: list[str] | None = None) -> None:
             args.cookies_from_browser,
         )
     elif args.cut and Path(args.url).is_file():
-        _edit(lambda: cut(args.url, args.cut, args.output, args.format == "mp3"))
+        _edit(lambda: cut(
+            args.url, args.cut, args.output, args.format == "mp3", args.exact
+        ))
     else:
         try:
             files = download(
@@ -130,7 +137,7 @@ def main(argv: list[str] | None = None) -> None:
             raise SystemExit(1) from None
         if args.cut:
             for path in files:
-                _edit(lambda: cut(path, args.cut, args.output))
+                _edit(lambda: cut(path, args.cut, args.output, exact=args.exact))
 
 
 if __name__ == "__main__":

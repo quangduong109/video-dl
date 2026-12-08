@@ -69,6 +69,11 @@ yt-dl "downloads/video.mp4" --cut 0:10-0:40 --cut 2:00-2:30
 yt-dl --join part1.mp4 part2.mp4
 ```
 
+Cut points follow the music: if the sound changes within 2 seconds of the time
+you give (a new verse, the end of a song), the cut moves there, starting on a
+beat, with a short fade in and out. The moved times are printed. Add `--exact`
+to cut at precisely the given times.
+
 The original file is kept. Cut and joined videos are re-encoded to H.264/AAC
 MP4, which plays on phones and TVs; this takes a little while.
 
@@ -110,6 +115,7 @@ yt-dl https://www.facebook.com/watch?v=VIDEO_ID --cookies cookies.txt
 | `--output`  | `./downloads` | Output directory                         |
 | `--batch`   | —             | Path to a text file with URLs            |
 | `--cut`     | —             | `START-END` to keep; repeat to join parts |
+| `--exact`   | off           | Do not move cut points to the music      |
 | `--join`    | —             | Local files to join, in order            |
 | `--cookies` | —             | Path to a Netscape `cookies.txt` (HD/private videos) |
 | `--cookies-from-browser` | — | `chrome\|firefox\|safari\|edge\|brave` |

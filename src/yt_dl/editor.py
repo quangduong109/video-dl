@@ -5,6 +5,10 @@ import re
 import subprocess
 from pathlib import Path
 
+from .snap import snap
+
+FADE_IN, FADE_OUT = 0.15, 0.8
+
 Range = tuple[float, float | None]
 
 _UNITS = re.compile(r"(?:(\d+)h)?(?:(\d+)[mp])?(?:(\d+(?:\.\d+)?)s?)?")
@@ -95,6 +99,7 @@ def _render(
     size: tuple[int, int] | None,
     fps: str,
     audio: bool,
+    fades: list[str] | None = None,
 ) -> None:
     """Encode the clips, in order, into one file. size=None means audio only."""
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-stats", "-n"]
@@ -116,7 +121,9 @@ def _render(
                 pads += f"[v{i}]"
             if audio:
                 chains.append(
-                    f"[{i}:a:0]aformat=sample_rates=48000:channel_layouts=stereo[a{i}]"
+                    f"[{i}:a:0]aformat=sample_rates=48000:channel_layouts=stereo"
+                    + (f",{fades[i]}" if fades else "")
+                    + f"[a{i}]"
                 )
                 pads += f"[a{i}]"
         streams = f"v={int(bool(size))}:a={int(audio)}"
@@ -133,6 +140,9 @@ def _render(
         cmd += ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"]
     else:
         cmd += ["-map", "0:a:0"]
+
+    if fades and audio and len(clips) == 1:
+        cmd += ["-af", fades[0]]
 
     if size:
         cmd += [
@@ -163,11 +173,36 @@ def _frame_rate(info: dict) -> str:
     return "30" if rate.startswith("0") else rate
 
 
+def _snap_range(source: Path, wanted: Range, duration: float) -> Range:
+    """Move both ends to musical changes. The file's own ends stay put."""
+    start, end = wanted
+    new_start = snap(source, start, is_start=True) if start > 0 else start
+    new_end = end
+    if end is not None and end < duration:
+        new_end = snap(source, end, is_start=False)
+    if new_end is not None and new_end <= new_start:
+        return wanted
+    for old, new in ((start, new_start), (end, new_end)):
+        if old is not None and abs(new - old) >= 0.05:
+            print(f"  Cut point moved to the music: {old:.2f}s -> {new:.2f}s")
+    return new_start, new_end
+
+
+def _fade(start: float, end: float) -> str:
+    length = end - start
+    fade_out = min(FADE_OUT, length / 2)
+    return (
+        f"afade=t=in:d={min(FADE_IN, length / 2):.3f},"
+        f"afade=t=out:st={length - fade_out:.3f}:d={fade_out:.3f}"
+    )
+
+
 def cut(
     source: str | Path,
     ranges: list[Range],
     output_dir: str | Path,
     audio_only: bool = False,
+    exact: bool = False,
 ) -> Path:
     """Keep the given ranges of source, joined in order, as a new file."""
     source = Path(source)
@@ -179,6 +214,9 @@ def cut(
                 f"({_label(info['duration'])}) of {source.name}"
             )
     ext, size = _target(info, audio_only)
+    smart = info["audio"] and not exact
+    if smart:
+        ranges = [_snap_range(source, r, info["duration"]) for r in ranges]
     tag = "cut " + "+".join(
         f"{_label(s)}-{_label(e) if e is not None else 'end'}" for s, e in ranges
     )
@@ -186,7 +224,10 @@ def cut(
         tag = f"cut {len(ranges)} parts"
     out = _output_path(source, Path(output_dir), tag, ext)
     clips = [(source, s, e) for s, e in ranges]
-    _render(clips, out, size, _frame_rate(info), info["audio"])
+    fades = None
+    if smart:
+        fades = [_fade(s, e if e is not None else info["duration"]) for s, e in ranges]
+    _render(clips, out, size, _frame_rate(info), info["audio"], fades)
     print(f"\n  Saved: {out}")
     return out
 
