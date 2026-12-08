@@ -4,7 +4,7 @@ import subprocess
 import pytest
 
 from yt_dl import cli
-from yt_dl.editor import _probe, cut, join, parse_range, parse_time
+from yt_dl.editor import _fades, _probe, cut, join, parse_range, parse_time
 from yt_dl.snap import snap
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
@@ -149,3 +149,10 @@ def test_short_range_does_not_collapse(tmp_path):
     song = _two_part_song(tmp_path / "song.wav", 6.0)
     out = cut(song, [(5.0, 7.005)], tmp_path)
     assert _probe(out)["duration"] == pytest.approx(2, abs=0.3)
+
+
+def test_only_the_outer_ends_fade():
+    first, middle, last = _fades([(0, 10), (2, 8), (5, None)], duration=20)
+    assert first == "afade=t=in:d=0.150,afade=t=out:st=9.980:d=0.020"
+    assert middle == "afade=t=in:d=0.020,afade=t=out:st=5.980:d=0.020"
+    assert last == "afade=t=in:d=0.020,afade=t=out:st=14.200:d=0.800"

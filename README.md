@@ -65,13 +65,16 @@ yt-dl "downloads/video.mp4" --cut 1:27-3:30
 # Keep two parts and join them
 yt-dl "downloads/video.mp4" --cut 0:10-0:40 --cut 2:00-2:30
 
+# Make a song longer: play it through, then repeat a part
+yt-dl "downloads/video.mp4" --cut 1:27-3:24 --cut 2:10-3:24
+
 # Join whole files, in order
 yt-dl --join part1.mp4 part2.mp4
 ```
 
 Cut points follow the music: if the sound changes within 2 seconds of the time
 you give (a new verse, the end of a song), the cut moves there, starting on a
-beat, with a short fade in and out. The moved times are printed. Add `--exact`
+beat. The finished video fades in and out; joins between parts stay tight. The moved times are printed. Add `--exact`
 to cut at precisely the given times.
 
 The original file is kept. Cut and joined videos are re-encoded to H.264/AAC

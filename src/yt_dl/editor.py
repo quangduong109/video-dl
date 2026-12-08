@@ -8,6 +8,7 @@ from pathlib import Path
 from .snap import snap
 
 FADE_IN, FADE_OUT = 0.15, 0.8
+JOIN_FADE = 0.02  # just enough to avoid a click where two parts meet
 
 Range = tuple[float, float | None]
 
@@ -200,13 +201,18 @@ def _snap_range(source: Path, wanted: Range, duration: float) -> Range:
     return new_start, new_end
 
 
-def _fade(start: float, end: float) -> str:
-    length = end - start
-    fade_out = min(FADE_OUT, length / 2)
-    return (
-        f"afade=t=in:d={min(FADE_IN, length / 2):.3f},"
-        f"afade=t=out:st={length - fade_out:.3f}:d={fade_out:.3f}"
-    )
+def _fades(ranges: list[Range], duration: float) -> list[str]:
+    """Soft start and ending for the whole video; joins between parts stay tight."""
+    filters = []
+    for i, (start, end) in enumerate(ranges):
+        length = (duration if end is None else end) - start
+        fade_in = min(FADE_IN if i == 0 else JOIN_FADE, length / 2)
+        fade_out = min(FADE_OUT if i == len(ranges) - 1 else JOIN_FADE, length / 2)
+        filters.append(
+            f"afade=t=in:d={fade_in:.3f},"
+            f"afade=t=out:st={length - fade_out:.3f}:d={fade_out:.3f}"
+        )
+    return filters
 
 
 def cut(
@@ -236,10 +242,8 @@ def cut(
         tag = f"cut {len(ranges)} parts"
     out = _output_path(source, Path(output_dir), tag, ext)
     clips = [(source, s, e) for s, e in ranges]
-    fades = None
-    if smart:
-        # _snap_range has already limited every end to the file's length.
-        fades = [_fade(s, e if e is not None else info["duration"]) for s, e in ranges]
+    # _snap_range has already limited every end to the file's length.
+    fades = _fades(ranges, info["duration"]) if smart else None
     _render(clips, out, size, _frame_rate(info), info["audio"], fades)
     print(f"\n  Saved: {out}")
     return out
