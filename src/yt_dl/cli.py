@@ -7,6 +7,7 @@ import yt_dlp
 from .batch import download_batch
 from .downloader import check_dependency, download
 from .editor import cut, join, parse_range
+from .upload import PRIVACY, check_upload_ready, upload
 
 _BROWSERS = ("chrome", "firefox", "safari", "edge", "brave")
 
@@ -18,10 +19,15 @@ def _range_arg(text: str):
         raise argparse.ArgumentTypeError(str(e)) from None
 
 
-def _edit(action) -> None:
+def _edit(action):
     check_dependency("ffmpeg")
+    return _report(action)
+
+
+def _report(action):
+    """Run action, turning expected failures into a message and exit code 1."""
     try:
-        action()
+        return action()
     except ValueError as e:
         print(f"Error: {e}")
         raise SystemExit(1) from None
@@ -92,14 +98,39 @@ def main(argv: list[str] | None = None) -> None:
         help="Join local files, in order, into one",
     )
 
+    parser.add_argument(
+        "--upload",
+        action="store_true",
+        help="Upload the result to your YouTube channel and print the link",
+    )
+    parser.add_argument("--title", help="YouTube title (default: file name)")
+    parser.add_argument(
+        "--privacy",
+        choices=PRIVACY,
+        default="unlisted",
+        help="YouTube visibility (default: unlisted, anyone with the link)",
+    )
+
     args = parser.parse_args(argv)
+
+    if args.upload:
+        if args.batch:
+            parser.error("--upload cannot be used with --batch.")
+        if args.format == "mp3":
+            parser.error("YouTube only takes video; drop --format mp3.")
+    elif args.title:
+        parser.error("--title is only used with --upload.")
 
     if args.join:
         if args.url or args.batch or args.cut:
             parser.error("--join takes only files (plus --output).")
         if len(args.join) < 2:
             parser.error("--join needs at least two files.")
-        _edit(lambda: join(args.join, args.output, args.format == "mp3"))
+        if args.upload:
+            _report(check_upload_ready)
+        out = _edit(lambda: join(args.join, args.output, args.format == "mp3"))
+        if args.upload:
+            _upload([out], args)
         return
 
     if args.cut and args.batch:
@@ -119,10 +150,13 @@ def main(argv: list[str] | None = None) -> None:
             args.cookies,
             args.cookies_from_browser,
         )
-    elif args.cut and Path(args.url).is_file():
-        _edit(lambda: cut(
-            args.url, args.cut, args.output, args.format == "mp3", args.exact
-        ))
+        return
+
+    if args.upload:
+        _report(check_upload_ready)
+
+    if (args.cut or args.upload) and Path(args.url).is_file():
+        files = [args.url]
     else:
         try:
             files = download(
@@ -135,9 +169,25 @@ def main(argv: list[str] | None = None) -> None:
         except yt_dlp.utils.DownloadError:
             # yt-dlp has already printed the error; skip the traceback.
             raise SystemExit(1) from None
-        if args.cut:
-            for path in files:
-                _edit(lambda: cut(path, args.cut, args.output, exact=args.exact))
+
+    if args.cut:
+        files = [
+            _edit(lambda: cut(
+                path, args.cut, args.output, args.format == "mp3", args.exact
+            ))
+            for path in files
+        ]
+
+    if args.upload:
+        _upload(files, args)
+
+
+def _upload(files: list, args: argparse.Namespace) -> None:
+    if args.title and len(files) > 1:
+        print("Error: --title works with one video only.")
+        raise SystemExit(1)
+    for path in files:
+        _report(lambda: upload(path, args.title, args.privacy))
 
 
 if __name__ == "__main__":

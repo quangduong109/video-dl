@@ -77,6 +77,35 @@ to cut at precisely the given times.
 The original file is kept. Cut and joined videos are re-encoded to H.264/AAC
 MP4, which plays on phones and TVs; this takes a little while.
 
+## Upload to YouTube
+
+`--upload` sends the result to your own channel and prints a link to share.
+
+```bash
+pip install -e ".[upload]"          # once
+
+yt-dl "video.mp4" --upload --title "Bài tập cho mẹ"
+yt-dl "video.mp4" --cut 1:27- --upload
+```
+
+Videos are **unlisted** by default: anyone with the link can watch, but they are
+not listed or searchable. Change it with `--privacy private|public`. Only upload
+videos you have the right to share; YouTube may flag or block other people's
+content.
+
+One-time setup:
+
+1. Create a project at <https://console.cloud.google.com/>.
+2. APIs & Services > Library > enable **YouTube Data API v3**.
+3. Google Auth Platform: set up the app (External), then under Audience press
+   **Publish app** (in Testing mode the login expires every 7 days).
+4. Clients > Create client > **Desktop app** > download the JSON.
+5. Save it as `~/.config/yt-dl/client_secret.json`.
+
+The first upload opens a browser to sign in (Google warns that the app is
+unverified; it is your own). The login is kept in `~/.config/yt-dl/token.json`;
+keep both files private.
+
 ## Login popups and cookies
 
 Public videos need no login. On macOS, `--cookies-from-browser chrome` makes
@@ -117,6 +146,9 @@ yt-dl https://www.facebook.com/watch?v=VIDEO_ID --cookies cookies.txt
 | `--cut`     | —             | `START-END` to keep; repeat to join parts |
 | `--exact`   | off           | Do not move cut points to the music      |
 | `--join`    | —             | Local files to join, in order            |
+| `--upload`  | off           | Upload the result to YouTube             |
+| `--title`   | file name     | YouTube title                            |
+| `--privacy` | `unlisted`    | `unlisted`, `private` or `public`        |
 | `--cookies` | —             | Path to a Netscape `cookies.txt` (HD/private videos) |
 | `--cookies-from-browser` | — | `chrome\|firefox\|safari\|edge\|brave` |
 
