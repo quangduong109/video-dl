@@ -142,3 +142,10 @@ def test_cut_follows_music_unless_exact(tmp_path):
     exact = cut(song, [(5.0, None)], tmp_path, exact=True)
     assert _probe(smart)["duration"] == pytest.approx(6, abs=0.6)
     assert _probe(exact)["duration"] == pytest.approx(7, abs=0.2)
+
+
+@needs_ffmpeg
+def test_short_range_does_not_collapse(tmp_path):
+    song = _two_part_song(tmp_path / "song.wav", 6.0)
+    out = cut(song, [(5.0, 7.005)], tmp_path)
+    assert _probe(out)["duration"] == pytest.approx(2, abs=0.3)

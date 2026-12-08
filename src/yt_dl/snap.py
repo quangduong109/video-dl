@@ -14,15 +14,17 @@ _BEAT_REACH = 0.4  # how far after a change to look for the first beat
 
 
 def _decode(path: Path, start: float, length: float) -> np.ndarray:
-    raw = subprocess.run(
+    done = subprocess.run(
         [
             "ffmpeg", "-v", "error", "-ss", str(start), "-t", str(length),
             "-i", str(path), "-map", "0:a:0", "-ac", "1", "-ar", str(_SR),
             "-f", "f32le", "-",
         ],
-        check=True, capture_output=True,
-    ).stdout
-    return np.frombuffer(raw, np.float32)
+        capture_output=True,
+    )
+    if done.returncode:
+        raise ValueError(done.stderr.decode(errors="replace").strip())
+    return np.frombuffer(done.stdout, np.float32)
 
 
 def _bands(samples: np.ndarray) -> np.ndarray:

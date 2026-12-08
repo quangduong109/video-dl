@@ -176,12 +176,16 @@ def _frame_rate(info: dict) -> str:
 def _snap_range(source: Path, wanted: Range, duration: float) -> Range:
     """Move both ends to musical changes. The file's own ends stay put."""
     start, end = wanted
+    if end is not None:
+        end = min(end, duration)
     new_start = snap(source, start, is_start=True) if start > 0 else start
     new_end = end
     if end is not None and end < duration:
         new_end = snap(source, end, is_start=False)
-    if new_end is not None and new_end <= new_start:
-        return wanted
+    old_length = (duration if end is None else end) - start
+    new_length = (duration if new_end is None else new_end) - new_start
+    if new_length < old_length / 2:  # both ends caught the same change
+        return start, end
     for old, new in ((start, new_start), (end, new_end)):
         if old is not None and abs(new - old) >= 0.05:
             print(f"  Cut point moved to the music: {old:.2f}s -> {new:.2f}s")
@@ -226,6 +230,7 @@ def cut(
     clips = [(source, s, e) for s, e in ranges]
     fades = None
     if smart:
+        # _snap_range has already limited every end to the file's length.
         fades = [_fade(s, e if e is not None else info["duration"]) for s, e in ranges]
     _render(clips, out, size, _frame_rate(info), info["audio"], fades)
     print(f"\n  Saved: {out}")
