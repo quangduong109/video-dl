@@ -6,7 +6,7 @@ import yt_dlp
 
 from .batch import download_batch
 from .downloader import check_dependency, download
-from .editor import cut, join, parse_range
+from .editor import cut, has_video, join, parse_range
 from .upload import PRIVACY, check_upload_ready, upload
 
 _BROWSERS = ("chrome", "firefox", "safari", "edge", "brave")
@@ -165,10 +165,18 @@ def main(argv: list[str] | None = None) -> None:
                 args.format,
                 args.cookies,
                 args.cookies_from_browser,
+                single=args.upload,
             )
         except yt_dlp.utils.DownloadError:
             # yt-dlp has already printed the error; skip the traceback.
             raise SystemExit(1) from None
+
+    if args.upload and len(files) != 1:
+        print(
+            f"Error: --upload takes one video, this gave {len(files)}. "
+            "Upload files one at a time: yt-dl FILE --upload"
+        )
+        raise SystemExit(1)
 
     if args.cut:
         files = [
@@ -183,11 +191,18 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _upload(files: list, args: argparse.Namespace) -> None:
-    if args.title and len(files) > 1:
-        print("Error: --title works with one video only.")
+    path = files[0]
+    check_dependency("ffmpeg")
+    if not has_video(path):
+        print(f"Error: not a video, so not uploaded: {path}")
         raise SystemExit(1)
-    for path in files:
+    try:
         _report(lambda: upload(path, args.title, args.privacy))
+    except (Exception, KeyboardInterrupt) as e:
+        # Sign-in cancelled, network down, and so on.
+        print(f"\nError: upload did not finish: {e or type(e).__name__}")
+        print(f'The video is saved. Try again with: yt-dl "{path}" --upload')
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

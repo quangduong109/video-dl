@@ -82,6 +82,7 @@ def download(
     fmt: str = "video",
     cookies: str | None = None,
     cookies_from_browser: str | None = None,
+    single: bool = False,
 ) -> list[str]:
     """Download url and return the paths of the finished files."""
     site = detect_site(url)
@@ -94,6 +95,8 @@ def download(
     ydl_opts = build_ydl_opts(url, fmt, output_path, cookies, cookies_from_browser)
     saved: list[str] = []
     ydl_opts["post_hooks"] = [saved.append]
+    if single:  # a video link that carries &list= means just that video
+        ydl_opts["noplaylist"] = True
 
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:

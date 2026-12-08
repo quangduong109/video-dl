@@ -21,6 +21,7 @@ def test_token_is_private(tmp_path):
 def uploads(monkeypatch):
     calls = []
     monkeypatch.setattr(cli, "check_upload_ready", lambda: None)
+    monkeypatch.setattr(cli, "has_video", lambda path: not str(path).endswith(".mp3"))
     monkeypatch.setattr(cli, "upload", lambda *a: calls.append(a))
     return calls
 
@@ -34,7 +35,7 @@ def test_upload_local_file(tmp_path, uploads, monkeypatch):
 
 
 def test_upload_after_download(uploads, monkeypatch):
-    monkeypatch.setattr(cli, "download", lambda *a: ["got.mp4"])
+    monkeypatch.setattr(cli, "download", lambda *a, **k: ["got.mp4"])
     cli.main(["https://youtu.be/abc", "--upload", "--privacy", "private"])
     assert uploads == [("got.mp4", None, "private")]
 
@@ -55,3 +56,26 @@ def test_missing_setup_explains_how(tmp_path, monkeypatch):
     monkeypatch.setattr(up, "CONFIG_DIR", tmp_path)
     with pytest.raises(ValueError, match="client_secret.json"):
         up.check_upload_ready()
+
+
+@pytest.mark.parametrize("files", [["a.mp4", "b.mp4"], [], ["song.mp3"]])
+def test_never_uploads_playlists_or_audio(files, uploads, monkeypatch):
+    def fake_download(*a, single):
+        assert single
+        return files
+
+    monkeypatch.setattr(cli, "download", fake_download)
+    with pytest.raises(SystemExit):
+        cli.main(["https://youtu.be/abc?list=x", "--upload"])
+    assert uploads == []
+
+
+def test_failed_upload_says_how_to_retry(uploads, monkeypatch, capsys):
+    def offline(*a):
+        raise OSError("network is down")
+
+    monkeypatch.setattr(cli, "upload", offline)
+    monkeypatch.setattr(cli, "download", lambda *a, **k: ["got.mp4"])
+    with pytest.raises(SystemExit):
+        cli.main(["https://youtu.be/abc", "--upload"])
+    assert 'yt-dl "got.mp4" --upload' in capsys.readouterr().out

@@ -76,6 +76,14 @@ def _probe(path: Path) -> dict:
     }
 
 
+def has_video(path: str | Path) -> bool:
+    """True for a real video file (cover art and unreadable files do not count)."""
+    try:
+        return _probe(Path(path))["video"] is not None
+    except (subprocess.CalledProcessError, KeyError, ValueError):
+        return False
+
+
 def _label(seconds: float) -> str:
     minutes, secs = divmod(int(seconds), 60)
     return f"{minutes}m{secs:02d}s"

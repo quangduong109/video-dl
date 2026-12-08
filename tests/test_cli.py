@@ -6,7 +6,7 @@ from yt_dl.cli import main
 def test_cookies_from_browser_choice_is_accepted(monkeypatch):
     captured = {}
 
-    def fake_download(url, output_dir, fmt, cookies=None, cookies_from_browser=None):
+    def fake_download(url, output_dir, fmt, cookies=None, cookies_from_browser=None, single=False):
         captured.update(
             url=url,
             fmt=fmt,
