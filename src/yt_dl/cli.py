@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("--join takes only files (plus --output).")
         if len(args.join) < 2:
             parser.error("--join needs at least two files.")
-        _edit(lambda: join(args.join, args.output))
+        _edit(lambda: join(args.join, args.output, args.format == "mp3"))
         return
 
     if args.cut and args.batch:
@@ -115,7 +115,7 @@ def main(argv: list[str] | None = None) -> None:
             args.cookies_from_browser,
         )
     elif args.cut and Path(args.url).is_file():
-        _edit(lambda: cut(args.url, args.cut, args.output))
+        _edit(lambda: cut(args.url, args.cut, args.output, args.format == "mp3"))
     else:
         try:
             files = download(

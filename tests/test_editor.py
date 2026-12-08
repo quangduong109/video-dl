@@ -71,3 +71,39 @@ def test_cli_cut_past_end(tmp_path, capsys):
     with pytest.raises(SystemExit):
         cli.main([str(source), "--cut", "10-", "--output", str(tmp_path)])
     assert "past the end" in capsys.readouterr().out
+
+
+@needs_ffmpeg
+def test_never_overwrites_and_handles_silent_video(tmp_path):
+    source = tmp_path / "silent.mp4"
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-f", "lavfi",
+         "-i", "testsrc=size=320x240:duration=4:rate=60", str(source)],
+        check=True,
+    )
+    first = cut(source, [(0.0, 1.0), (2.0, 3.0)], tmp_path)
+    second = cut(source, [(0.0, 1.0), (2.0, 3.0)], tmp_path)
+    assert first != second and first.exists() and second.exists()
+    assert _probe(second)["video"]["avg_frame_rate"] == "60/1"
+    with pytest.raises(ValueError):
+        join([str(source), str(_clip(tmp_path / "a.mp4", 1))], tmp_path)
+
+
+@needs_ffmpeg
+def test_rotated_video_stays_portrait(tmp_path):
+    flat = _clip(tmp_path / "flat.mp4", 1)
+    turned = tmp_path / "turned.mp4"
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-display_rotation", "90",
+         "-i", str(flat), "-c", "copy", str(turned)],
+        check=True,
+    )
+    video = _probe(join([str(turned), str(turned)], tmp_path))["video"]
+    assert (video["width"], video["height"]) == (240, 320)
+
+
+@needs_ffmpeg
+def test_cli_cut_to_mp3(tmp_path):
+    source = _clip(tmp_path / "a.mp4", 3)
+    cli.main([str(source), "--cut", "1-", "--format", "mp3", "--output", str(tmp_path)])
+    assert (tmp_path / "a (cut 0m01s-end).mp3").exists()

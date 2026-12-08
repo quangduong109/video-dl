@@ -43,7 +43,8 @@ def _probe(path: Path) -> dict:
         [
             "ffprobe", "-v", "error", "-of", "json",
             "-show_entries",
-            "format=duration:stream=codec_type,width,height:stream_disposition=attached_pic",
+            "format=duration:stream=codec_type,width,height,avg_frame_rate"
+            ":stream_disposition=attached_pic:stream_side_data=rotation",
             str(path),
         ],
         check=True, capture_output=True, text=True,
@@ -57,7 +58,18 @@ def _probe(path: Path) -> dict:
         ),
         None,
     )
-    return {"duration": float(data["format"]["duration"]), "video": video}
+    if video:
+        # ffmpeg auto-rotates on decode, so report the size as it is displayed.
+        rotation = next(
+            (d["rotation"] for d in video.get("side_data_list", []) if "rotation" in d), 0
+        )
+        if int(rotation) % 180:
+            video["width"], video["height"] = video["height"], video["width"]
+    return {
+        "duration": float(data["format"]["duration"]),
+        "video": video,
+        "audio": any(s["codec_type"] == "audio" for s in data["streams"]),
+    }
 
 
 def _label(seconds: float) -> str:
@@ -69,18 +81,23 @@ def _output_path(source: Path, output_dir: Path, tag: str, ext: str) -> Path:
     # Filesystems cap names at 255 bytes; leave room for the tag.
     stem = source.stem.encode()[:180].decode(errors="ignore")
     output_dir.mkdir(parents=True, exist_ok=True)
-    return output_dir / f"{stem} ({tag}){ext}"
+    out = output_dir / f"{stem} ({tag}){ext}"
+    number = 2
+    while out.exists():
+        out = output_dir / f"{stem} ({tag}) {number}{ext}"
+        number += 1
+    return out
 
 
 def _render(
     clips: list[tuple[Path, float, float | None]],
     out: Path,
     size: tuple[int, int] | None,
+    fps: str,
+    audio: bool,
 ) -> None:
     """Encode the clips, in order, into one file. size=None means audio only."""
-    if any(out.resolve() == path.resolve() for path, _, _ in clips):
-        raise ValueError(f"output would overwrite an input: {out}")
-    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-stats", "-y"]
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-stats", "-n"]
     for path, start, end in clips:
         cmd += ["-ss", str(start)]
         if end is not None:
@@ -94,19 +111,22 @@ def _render(
                 w, h = size
                 chains.append(
                     f"[{i}:V:0]scale={w}:{h}:force_original_aspect_ratio=decrease,"
-                    f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[v{i}]"
+                    f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}[v{i}]"
                 )
                 pads += f"[v{i}]"
-            chains.append(
-                f"[{i}:a:0]aformat=sample_rates=48000:channel_layouts=stereo[a{i}]"
-            )
-            pads += f"[a{i}]"
-        streams = "v=1:a=1[v][a]" if size else "v=0:a=1[a]"
+            if audio:
+                chains.append(
+                    f"[{i}:a:0]aformat=sample_rates=48000:channel_layouts=stereo[a{i}]"
+                )
+                pads += f"[a{i}]"
+        streams = f"v={int(bool(size))}:a={int(audio)}"
+        streams += ("[v]" if size else "") + ("[a]" if audio else "")
         chains.append(f"{pads}concat=n={len(clips)}:{streams}")
         cmd += ["-filter_complex", ";".join(chains)]
         if size:
             cmd += ["-map", "[v]"]
-        cmd += ["-map", "[a]"]
+        if audio:
+            cmd += ["-map", "[a]"]
     elif size:
         # H.264 needs even dimensions.
         cmd += ["-map", "0:V:0", "-map", "0:a:0?"]
@@ -122,17 +142,33 @@ def _render(
         ]
     else:
         cmd += ["-c:a", "libmp3lame", "-q:a", "0"]
-    subprocess.run([*cmd, str(out)], check=True)
+    try:
+        subprocess.run([*cmd, str(out)], check=True)
+    except (subprocess.CalledProcessError, KeyboardInterrupt):
+        out.unlink(missing_ok=True)  # don't leave a broken file behind
+        raise
 
 
-def _target(info: dict) -> tuple[str, tuple[int, int] | None]:
+def _target(info: dict, audio_only: bool) -> tuple[str, tuple[int, int] | None]:
     video = info["video"]
-    if not video:
+    if audio_only and not info["audio"]:
+        raise ValueError("there is no audio to extract")
+    if audio_only or not video:
         return ".mp3", None
     return ".mp4", (video["width"] // 2 * 2, video["height"] // 2 * 2)
 
 
-def cut(source: str | Path, ranges: list[Range], output_dir: str | Path) -> Path:
+def _frame_rate(info: dict) -> str:
+    rate = (info["video"] or {}).get("avg_frame_rate", "0/0")
+    return "30" if rate.startswith("0") else rate
+
+
+def cut(
+    source: str | Path,
+    ranges: list[Range],
+    output_dir: str | Path,
+    audio_only: bool = False,
+) -> Path:
     """Keep the given ranges of source, joined in order, as a new file."""
     source = Path(source)
     info = _probe(source)
@@ -142,26 +178,31 @@ def cut(source: str | Path, ranges: list[Range], output_dir: str | Path) -> Path
                 f"start {_label(start)} is past the end "
                 f"({_label(info['duration'])}) of {source.name}"
             )
-    ext, size = _target(info)
+    ext, size = _target(info, audio_only)
     tag = "cut " + "+".join(
         f"{_label(s)}-{_label(e) if e is not None else 'end'}" for s, e in ranges
     )
     if len(tag) > 60:
         tag = f"cut {len(ranges)} parts"
     out = _output_path(source, Path(output_dir), tag, ext)
-    _render([(source, s, e) for s, e in ranges], out, size)
+    clips = [(source, s, e) for s, e in ranges]
+    _render(clips, out, size, _frame_rate(info), info["audio"])
     print(f"\n  Saved: {out}")
     return out
 
 
-def join(sources: list[str], output_dir: str | Path) -> Path:
+def join(sources: list[str], output_dir: str | Path, audio_only: bool = False) -> Path:
     """Join whole files, in order. The first file sets the picture size."""
     paths = [Path(s) for s in sources]
     infos = [_probe(p) for p in paths]
-    ext, size = _target(infos[0])
-    if any(bool(i["video"]) != bool(size) for i in infos):
+    ext, size = _target(infos[0], audio_only)
+    if not audio_only and any(bool(i["video"]) != bool(size) for i in infos):
         raise ValueError("cannot join video files with audio-only files")
+    audio = infos[0]["audio"]
+    if any(i["audio"] != audio for i in infos):
+        raise ValueError("cannot join files with sound and files without sound")
     out = _output_path(paths[0], Path(output_dir), "joined", ext)
-    _render([(p, 0.0, None) for p in paths], out, size)
+    clips = [(p, 0.0, None) for p in paths]
+    _render(clips, out, size, _frame_rate(infos[0]), audio)
     print(f"\n  Saved: {out}")
     return out
