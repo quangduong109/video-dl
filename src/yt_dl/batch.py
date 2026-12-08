@@ -21,7 +21,7 @@ def download_batch(
         print(f"\n[{i}/{total}] {url}")
         try:
             download(url, output_dir, fmt, cookies, cookies_from_browser)
-        except Exception as e:
+        except (Exception, SystemExit) as e:
             print(f"  Error: {e}")
             failed.append(url)
 

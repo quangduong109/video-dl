@@ -36,3 +36,22 @@ def test_cli_download_error_exits_without_traceback(monkeypatch):
     with pytest.raises(SystemExit) as exc:
         main(["https://youtu.be/abc"])
     assert exc.value.code == 1
+
+
+def test_video_id_containing_403_does_not_suggest_cookies():
+    assert not _needs_cookies(Exception("[facebook] 1234035678: Cannot parse data"))
+
+
+def test_batch_continues_after_missing_dependency(tmp_path, monkeypatch):
+    urls = tmp_path / "urls.txt"
+    urls.write_text("https://youtu.be/a\nhttps://youtu.be/b\n")
+    seen = []
+
+    def missing_dep(url, *args):
+        seen.append(url)
+        raise SystemExit(1)
+
+    monkeypatch.setattr("yt_dl.batch.download", missing_dep)
+    with pytest.raises(SystemExit):
+        download_batch(str(urls), str(tmp_path))
+    assert len(seen) == 2

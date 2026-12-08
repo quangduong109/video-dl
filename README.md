@@ -47,8 +47,8 @@ yt-dl --batch urls.txt
 yt-dl --batch urls.txt --format mp3
 ```
 
-Files are saved as `Title [video-id].ext`. YouTube videos are merged into MP4
-at the best available quality (which may use the VP9 or AV1 codec).
+Files are saved as `Title [video-id].ext`. YouTube video and audio streams are
+merged into MP4 at the best available quality (which may use the VP9 or AV1 codec).
 
 ## Login popups and cookies
 

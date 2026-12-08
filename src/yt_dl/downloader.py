@@ -72,7 +72,7 @@ def _needs_cookies(exc: BaseException) -> bool:
     msg = str(exc).lower()
     return any(
         k in msg
-        for k in ("login", "private", "sign in", "authorize", "403", "video is not available")
+        for k in ("login", "private", "sign in", "authorize", "http error 403", "video is not available")
     )
 
 
@@ -101,7 +101,7 @@ def download(
                 "\n  HD/private video needs cookies — "
                 "try --cookies-from-browser chrome"
             )
-        if "403" in str(e):
+        if "HTTP Error 403" in str(e):
             print("  HTTP 403 can also mean yt-dlp is outdated: pip install -U yt-dlp")
         raise
 
