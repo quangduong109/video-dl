@@ -1,11 +1,34 @@
 import argparse
+import subprocess
+from pathlib import Path
 
 import yt_dlp
 
 from .batch import download_batch
-from .downloader import download
+from .downloader import check_dependency, download
+from .editor import cut, join, parse_range
 
 _BROWSERS = ("chrome", "firefox", "safari", "edge", "brave")
+
+
+def _range_arg(text: str):
+    try:
+        return parse_range(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+
+
+def _edit(action) -> None:
+    check_dependency("ffmpeg")
+    try:
+        action()
+    except ValueError as e:
+        print(f"Error: {e}")
+        raise SystemExit(1) from None
+    except subprocess.CalledProcessError as e:
+        # ffmpeg prints its own message; ffprobe's is captured.
+        print(f"Error: {(e.stderr or '').strip() or 'ffmpeg failed'}")
+        raise SystemExit(1) from None
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -47,7 +70,35 @@ def main(argv: list[str] | None = None) -> None:
         help="Read cookies from a browser: chrome|firefox|safari|edge|brave",
     )
 
+    parser.add_argument(
+        "--cut",
+        action="append",
+        type=_range_arg,
+        metavar="START-END",
+        help=(
+            "Keep this part, e.g. 1:27-3:30 or 1:27- (repeat to join parts); "
+            "url may then be a local file"
+        ),
+    )
+    parser.add_argument(
+        "--join",
+        nargs="+",
+        metavar="FILE",
+        help="Join local files, in order, into one",
+    )
+
     args = parser.parse_args(argv)
+
+    if args.join:
+        if args.url or args.batch or args.cut:
+            parser.error("--join takes only files (plus --output).")
+        if len(args.join) < 2:
+            parser.error("--join needs at least two files.")
+        _edit(lambda: join(args.join, args.output))
+        return
+
+    if args.cut and args.batch:
+        parser.error("--cut cannot be used with --batch.")
 
     if not args.url and not args.batch:
         parser.error("Provide a URL or use --batch to specify a file of URLs.")
@@ -63,9 +114,11 @@ def main(argv: list[str] | None = None) -> None:
             args.cookies,
             args.cookies_from_browser,
         )
+    elif args.cut and Path(args.url).is_file():
+        _edit(lambda: cut(args.url, args.cut, args.output))
     else:
         try:
-            download(
+            files = download(
                 args.url,
                 args.output,
                 args.format,
@@ -75,6 +128,9 @@ def main(argv: list[str] | None = None) -> None:
         except yt_dlp.utils.DownloadError:
             # yt-dlp has already printed the error; skip the traceback.
             raise SystemExit(1) from None
+        if args.cut:
+            for path in files:
+                _edit(lambda: cut(path, args.cut, args.output))
 
 
 if __name__ == "__main__":

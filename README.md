@@ -50,6 +50,28 @@ yt-dl --batch urls.txt --format mp3
 Files are saved as `Title [video-id].ext`. YouTube video and audio streams are
 merged into MP4 at the best available quality (which may use the VP9 or AV1 codec).
 
+## Cut and join
+
+`--cut START-END` keeps one part of a video. Times can be written as `87`,
+`1:27` or `1m27s`; leave END empty to keep everything to the end.
+
+```bash
+# Download, then drop the first 1m27s
+yt-dl https://www.youtube.com/watch?v=VIDEO_ID --cut 1:27-
+
+# Cut a file you already have
+yt-dl "downloads/video.mp4" --cut 1:27-3:30
+
+# Keep two parts and join them
+yt-dl "downloads/video.mp4" --cut 0:10-0:40 --cut 2:00-2:30
+
+# Join whole files, in order
+yt-dl --join part1.mp4 part2.mp4
+```
+
+The original file is kept. Cut and joined videos are re-encoded to H.264/AAC
+MP4, which plays on phones and TVs; this takes a little while.
+
 ## Login popups and cookies
 
 Public videos need no login. On macOS, `--cookies-from-browser chrome` makes
@@ -87,6 +109,8 @@ yt-dl https://www.facebook.com/watch?v=VIDEO_ID --cookies cookies.txt
 | `--format`  | `video`       | Output format: `video` or `mp3`          |
 | `--output`  | `./downloads` | Output directory                         |
 | `--batch`   | —             | Path to a text file with URLs            |
+| `--cut`     | —             | `START-END` to keep; repeat to join parts |
+| `--join`    | —             | Local files to join, in order            |
 | `--cookies` | —             | Path to a Netscape `cookies.txt` (HD/private videos) |
 | `--cookies-from-browser` | — | `chrome\|firefox\|safari\|edge\|brave` |
 

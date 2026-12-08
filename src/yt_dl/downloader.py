@@ -82,7 +82,8 @@ def download(
     fmt: str = "video",
     cookies: str | None = None,
     cookies_from_browser: str | None = None,
-) -> None:
+) -> list[str]:
+    """Download url and return the paths of the finished files."""
     site = detect_site(url)
     for dep in required_deps(site):
         check_dependency(dep)
@@ -91,6 +92,8 @@ def download(
     output_path.mkdir(parents=True, exist_ok=True)
 
     ydl_opts = build_ydl_opts(url, fmt, output_path, cookies, cookies_from_browser)
+    saved: list[str] = []
+    ydl_opts["post_hooks"] = [saved.append]
 
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -104,6 +107,7 @@ def download(
         if "HTTP Error 403" in str(e):
             print("  HTTP 403 can also mean yt-dlp is outdated: pip install -U yt-dlp")
         raise
+    return saved
 
 
 def _progress_hook(d: dict) -> None:
